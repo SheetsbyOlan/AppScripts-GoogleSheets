@@ -1056,11 +1056,25 @@ function addTaskBundle(projectName) {
     return;
   }
 
+  // Most bundles are the same checklist applied to something specific (a New Hire's name, a
+  // client, whatever), and that detail usually belongs at the end of every task name, not typed
+  // in 8 times. Ask once, right before anything gets added - Cancel backs out of the whole run
+  // (in case the wrong bundle got clicked), OK with nothing typed just skips the suffix.
+  var ui = SpreadsheetApp.getUi();
+  var suffixResponse = ui.prompt(
+    "Add a suffix? (optional)",
+    "Added after every task name in \"" + projectName + "\" - like a person's name for a New Hire bundle. Leave blank to skip.",
+    ui.ButtonSet.OK_CANCEL
+  );
+  if (suffixResponse.getSelectedButton() !== ui.Button.OK) return;
+  var suffix = suffixResponse.getResponseText().trim();
+
   var daysToCompleteCol = getCol(bundleCols, COL_DAYS_TO_COMPLETE); // optional field, same as Recurring
   var timeZone = getUserTimeZone();
   var today = todayDateOnly(timeZone);
   var nowFormatted = Utilities.formatDate(new Date(), timeZone, "yyyy-MM-dd HH:mm:ss");
   var taskAddedCol = getCol(taskListCols, COL_TASK_ADDED);
+  var taskNameColOnTaskList = getCol(taskListCols, COL_TASK_NAME);
   var deadlineColOnTaskList = getCol(taskListCols, COL_DEADLINE);
   var linkColOnBundles = getCol(bundleCols, COL_LINK);
   var linkColOnTaskList = getCol(taskListCols, COL_LINK);
@@ -1076,6 +1090,9 @@ function addTaskBundle(projectName) {
       if (name === normalizeHeader(COL_LINK)) return; // handled below via copyTo, preserves Smart Chips
       outRow[taskListCols[name] - 1] = sourceRowValues[bundleCols[name] - 1];
     });
+    if (suffix && taskNameColOnTaskList && outRow[taskNameColOnTaskList - 1] !== "") {
+      outRow[taskNameColOnTaskList - 1] = outRow[taskNameColOnTaskList - 1] + " " + suffix;
+    }
     if (taskAddedCol) outRow[taskAddedCol - 1] = nowFormatted;
     if (daysToCompleteCol && deadlineColOnTaskList) {
       var daysToComplete = sourceRowValues[daysToCompleteCol - 1];
