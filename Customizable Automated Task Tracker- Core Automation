@@ -29,7 +29,7 @@ const STATUS_PENDING = "Pending";
 
 // Tabs where changing "Progress" is allowed to timestamp/move a row.
 // Add a tab name here to let it do the same thing (like marking Done from Parked).
-const ACTIONABLE_SHEETS = [TASK_LIST_SHEET, PARKED_SHEET];
+const ACTIONABLE_SHEETS = [TASK_LIST_SHEET, PARKED_SHEET, DONE_SHEET];
 
 // Where each Progress value sends the row. Case and extra spaces don't matter here -
 // "done" or "Done " in the cell both match, same as header matching everywhere else.
@@ -213,7 +213,10 @@ function onEdit(e) {
   rows.sort(function(a, b) { return b - a; });
 
   rows.forEach(function(row) {
-    if (touchesTaskName) {
+    // Skipped on Done specifically - fixing a typo in a completed task's name shouldn't reset
+    // when it was originally added. This only matters once Done is added to ACTIONABLE_SHEETS;
+    // it's a no-op for every other sheet, which never reaches this function with Done's name.
+    if (touchesTaskName && sheetName !== DONE_SHEET) {
       var nameValue = sheet.getRange(row, taskNameCol).getValue();
       if (nameValue !== "") {
         sheet.getRange(row, getCol(cols, COL_TASK_ADDED)).setValue(new Date());
@@ -268,6 +271,10 @@ function handleProgressChange(sheet, row, value, cols) {
     sheet.getRange(row, getCol(cols, COL_TASK_COMPLETED)).setValue(new Date());
   } else if (normalizedValue === normalizeHeader(STATUS_PENDING) && getCol(cols, COL_TASK_STARTED)) {
     sheet.getRange(row, getCol(cols, COL_TASK_STARTED)).setValue(new Date());
+  } else if (normalizedValue === normalizeHeader(STATUS_READY) && getCol(cols, COL_TASK_COMPLETED)) {
+    // Clears out a stale completion stamp when something comes back to life via "Ready" - most
+    // relevant for Done, since that's the only sheet a row could actually carry one in from.
+    sheet.getRange(row, getCol(cols, COL_TASK_COMPLETED)).setValue("");
   }
 
   var targetSheetName = getStatusRoute(value);
@@ -284,9 +291,14 @@ function handleProgressChange(sheet, row, value, cols) {
     return;
   }
 
-  var lastCol = sheet.getLastColumn();
+  // Capped at whichever sheet has fewer columns, not just the source's - Done can have its own
+  // trailing columns past what Task List has (an "On Time Completion" tracker, say), and those
+  // shouldn't follow a row back onto a narrower sheet. Since Parked/Done's own columns are kept
+  // mirrored to Task List's up through Task List's own column count, this naturally keeps only
+  // the columns that genuinely exist on both sheets, whichever direction the row is moving.
+  var copyLastCol = Math.min(sheet.getLastColumn(), targetSheet.getLastColumn());
   var targetRow = targetSheet.getLastRow() + 1;
-  sheet.getRange(row, 1, 1, lastCol).copyTo(targetSheet.getRange(targetRow, 1));
+  sheet.getRange(row, 1, 1, copyLastCol).copyTo(targetSheet.getRange(targetRow, 1));
   sheet.deleteRow(row);
   SpreadsheetApp.flush(); // force this delete to fully commit before we read the sheet again -
                           // without it, the next read in this same run can still see the old
