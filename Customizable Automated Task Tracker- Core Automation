@@ -267,6 +267,20 @@ function handleProgressChange(sheet, row, value, cols) {
   var currentValue = sheet.getRange(row, progressCol).getValue();
   if (normalizeHeader(currentValue) !== normalizedValue) return;
 
+  // Done is a finished record: the script makes no automatic changes there. Any cell can still be
+  // edited by hand, but nothing gets restamped or moved. The one exception is "Ready", which
+  // sends the task back to Task List (and clears Task Completed below). Anything else typed into
+  // Progress on Done (Pending, Parked, Done again) just stays as typed.
+  if (sheet.getName() === DONE_SHEET && getStatusRoute(value) !== TASK_LIST_SHEET) {
+    if (normalizedValue !== normalizeHeader(STATUS_DONE)) {
+      SpreadsheetApp.getActiveSpreadsheet().toast(
+        "Tasks on \"" + DONE_SHEET + "\" don't update automatically. Set Progress to \"" +
+        STATUS_READY + "\" to send one back to \"" + TASK_LIST_SHEET + "\".", "No automatic changes", 5
+      );
+    }
+    return;
+  }
+
   if (normalizedValue === normalizeHeader(STATUS_DONE) && getCol(cols, COL_TASK_COMPLETED)) {
     sheet.getRange(row, getCol(cols, COL_TASK_COMPLETED)).setValue(new Date());
   } else if (normalizedValue === normalizeHeader(STATUS_PENDING) && getCol(cols, COL_TASK_STARTED)) {
